@@ -1270,11 +1270,18 @@ $('#workBtn').onclick=()=>go(STOPS.indexOf('work'));
  const settle=()=>{if(!user||touching||anim||blocked())return;user=false;const seg=SEG(),p=scrollY/seg,max=STOPS.length-1;
    const r=Math.round(p);if(Math.abs(p-r)<.012&&!(dir&&Math.abs(scrollY-(r*seg+seg*.01))>seg*.012))return;
    let i=dir>0?Math.ceil(p-.011):dir<0?Math.floor(p-.011):r;
-   i=clamp(i,0,max);glide(i*seg+seg*.01)};
+   i=clamp(i,0,max);swallow=true;glide(i*seg+seg*.01)};
  const arm=ms=>{clearTimeout(timer);timer=setTimeout(settle,ms)};
  addEventListener('scroll',()=>{if(anim)return;const y=scrollY;if(y!==lastY)dir=Math.sign(y-lastY);lastY=y;arm(touching?400:170)},{passive:true});
  /* any new input takes over from a glide in progress */
- addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey&&Math.abs(e.deltaY)>=Math.abs(e.deltaX)){stop();user=true}},{passive:true});
+ /* A trackpad keeps sending fading "momentum" scroll events after the fingers lift. Once a glide has
+    started, those leftovers are swallowed so they can't push the page on to another screen; a fresh
+    scroll (after a short pause) works as normal. */
+ let lastWheel=0,swallow=false;
+ addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)<Math.abs(e.deltaX))return;
+   const now=performance.now(),gap=now-lastWheel;lastWheel=now;
+   if(swallow){if(gap<160&&!blocked()){e.preventDefault();return}swallow=false}
+   stop();user=true},{passive:false});
  addEventListener('keydown',e=>{stop();if(['ArrowDown','ArrowUp','PageDown','PageUp',' ','Home','End'].includes(e.key))user=true});
  addEventListener('pointerdown',e=>{if(e.clientX>document.documentElement.clientWidth)user=true},{passive:true});  /* dragging the scrollbar */
  addEventListener('touchstart',()=>{touching=true;stop();clearTimeout(timer)},{passive:true});

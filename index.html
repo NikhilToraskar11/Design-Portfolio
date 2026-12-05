@@ -1286,6 +1286,8 @@ $('#workBtn').onclick=()=>go(STOPS.indexOf('work'));
  addEventListener('pointerdown',e=>{if(e.clientX>document.documentElement.clientWidth)user=true},{passive:true});  /* dragging the scrollbar */
  addEventListener('touchstart',()=>{touching=true;stop();clearTimeout(timer)},{passive:true});
  addEventListener('touchmove',()=>{user=true},{passive:true});
+ /* the phone's address bar sliding in or out resizes the page: never treat that as a scroll */
+ const calm=()=>{clearTimeout(timer);if(!touching)user=false};addEventListener('resize',calm);if(window.visualViewport)visualViewport.addEventListener('resize',calm);
  addEventListener('touchend',()=>{touching=false;arm(170)},{passive:true});
  addEventListener('touchcancel',()=>{touching=false;arm(170)},{passive:true});
 })();

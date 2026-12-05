@@ -1255,6 +1255,31 @@ $('#mPrev').onclick=()=>go(active-1);$('#mNext').onclick=()=>go(active+1);
 $('#toTop').onclick=()=>go(0);
 $('#hireBtn').onclick=()=>go(STOPS.indexOf('contact'));
 $('#workBtn').onclick=()=>go(STOPS.indexOf('work'));
+/* ---------- Phones: one swipe = one screen, with a smooth glide. Quick swipes in a row add up,
+   so you can still fly to the last page. Horizontal swipes and pinch-zoom are left alone. ---------- */
+if(TOUCH)(()=>{
+ const max=()=>STOPS.length-1,posOf=i=>i*SEG()+SEG()*.01;
+ const blocked=()=>free||root.classList.contains('present')||root.classList.contains('cs-on')||!!document.querySelector('.qv[aria-hidden="false"]');
+ const inScroller=el=>{for(;el&&el!==document.body&&el!==document.documentElement;el=el.parentElement){const cs=getComputedStyle(el);if(/(auto|scroll)/.test(cs.overflowY)&&el.scrollHeight>el.clientHeight+1)return true}return false};
+ let anim=null,tgt=null,t=null;
+ const glideTo=i=>{tgt=clamp(i,0,max());const from=scrollY,to=posOf(tgt),d=to-from;if(anim)cancelAnimationFrame(anim);anim=null;
+   if(Math.abs(d)<1||reduce){scrollTo(0,to);tgt=null;return}
+   const dur=Math.min(900,Math.max(480,Math.abs(d)*.55)),t0=performance.now();
+   const step=n=>{const k=Math.min(1,(n-t0)/dur),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;scrollTo(0,from+d*e);if(k<1)anim=requestAnimationFrame(step);else{anim=null;tgt=null}};
+   anim=requestAnimationFrame(step)};
+ addEventListener('touchstart',e=>{if(e.touches.length!==1||blocked()||inScroller(e.target)){t=null;return}
+   t={x:e.touches[0].clientX,y:e.touches[0].clientY,t:performance.now(),dir:null}},{passive:true});
+ addEventListener('touchmove',e=>{if(!t)return;if(e.touches.length!==1||blocked()){t=null;return}
+   const dx=e.touches[0].clientX-t.x,dy=e.touches[0].clientY-t.y;
+   if(!t.dir&&Math.hypot(dx,dy)>8)t.dir=Math.abs(dy)>Math.abs(dx)?'v':'h';
+   if(t.dir==='v')e.preventDefault()},{passive:false});
+ addEventListener('touchend',e=>{if(!t||t.dir!=='v'){t=null;return}
+   const dy=e.changedTouches[0].clientY-t.y,dt=performance.now()-t.t;t=null;
+   if(Math.abs(dy)<30&&!(Math.abs(dy)>12&&dt<200))return;            /* too small to be a swipe */
+   const base=tgt!=null?tgt:clamp(Math.round((scrollY-SEG()*.01)/SEG()),0,max());
+   glideTo(base+(dy<0?1:-1))},{passive:true});
+ addEventListener('touchcancel',()=>{t=null},{passive:true});
+})();
 /* ---------- Pinch / trackpad zoom, tap-to-open and Back to top ---------- */
 (()=>{
  const OV=STOPS.length-1;
@@ -1827,6 +1852,8 @@ boot();requestAnimationFrame(render);
 @media (prefers-reduced-motion:reduce){.bez.joy svg,.bez.joy .bz-love{animation:none}}
 .present .bez,.cs-on .bez,.dev .bez{display:none}
 @media (hover:none),(pointer:coarse){#bezBtn{display:none!important}}
+.bez.bz-phone svg{transform:scale(.78);transform-origin:50% 100%}
+.bez.bz-phone .bz-say{left:auto;right:6px;top:auto;bottom:58px;max-width:min(240px,calc(100vw - 48px));border-radius:12px 12px 4px 12px;pointer-events:none}
 .bez.dock svg{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bez.dock .bz-say{max-width:min(230px,calc(100vw - 110px))}
 @media (prefers-reduced-motion:reduce){.bez .bz-body,.bez .bz-h{transition:none}.bez.sleep .bz-z{animation:none}}
@@ -1859,6 +1886,8 @@ boot();requestAnimationFrame(render);
 (()=>{
  const el=document.getElementById('bez'),btn=document.getElementById('bezBtn');if(!el)return;
  const dock=!matchMedia('(hover:hover) and (pointer:fine)').matches;if(dock)el.classList.add('dock');
+ /* phones: the kitten sits on the bottom bar and only talks when tapped, so it never covers buttons or text */
+ const phone=dock&&innerWidth<=760;if(phone)el.classList.add('bz-phone');
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const body=el.querySelector('.bz-body'),face=el.querySelector('.bz-face'),pupils=[...el.querySelectorAll('.bz-p')];
  let on=true;try{on=localStorage.getItem('bez')!=='off'}catch(e){}
@@ -1877,7 +1906,7 @@ boot();requestAnimationFrame(render);
  const loop=now=>{const dt=Math.min(48,now-last)/16.67;last=now;
    if(on&&seen){
      let tx=mx+6,ty=my+40;
-     if(dock){const ov=document.querySelector('.ovbar.on')?58:0;tx=innerWidth-58-14;ty=innerHeight-58-(innerWidth<=760?100:24)-ov}
+     if(dock){const ov=document.querySelector('.ovbar.on')?58:0;if(phone){const bar=document.querySelector('.mbar');const bt=bar&&bar.getBoundingClientRect().height?bar.getBoundingClientRect().top:innerHeight-84;tx=innerWidth-58-22;ty=bt-46-ov}else{tx=innerWidth-58-14;ty=innerHeight-58-24-ov}}
      if(reduce){x=tx;y=ty;vx=vy=0}else{const k=1-Math.pow(1-.14,dt);const nx=x+(tx-x)*k,ny=y+(ty-y)*k;vx=(nx-x)/dt;vy=(ny-y)/dt;x=nx;y=ny}
      const sp=Math.hypot(vx,vy),idle=now-lastMove;
      if(idle>(dock?8000:6000))el.classList.add('sleep');
@@ -1915,12 +1944,12 @@ boot();requestAnimationFrame(render);
    el.classList.toggle('bz-flip',x>innerWidth-300);
    say.textContent=txt;say.classList.add('show');
    el.classList.remove('joy');void el.offsetWidth;el.classList.add('joy');joyT=performance.now()+1400;
-   clearTimeout(sayT);sayT=setTimeout(()=>{say.classList.remove('show');el.classList.remove('joy')},4800);
+   clearTimeout(sayT);sayT=setTimeout(()=>{say.classList.remove('show');el.classList.remove('joy')},phone?3200:4800);
    quietUntil=performance.now()+9000};
  const pageNow=()=>{const b=document.querySelector('.layers button.on');return b?b.textContent.trim():''};
- setInterval(()=>{const p=pageNow();if(!p||p===lastPage)return;lastPage=p;const list=LINES[p];if(!list)return;
+ setInterval(()=>{const p=pageNow();if(!p||p===lastPage)return;lastPage=p;if(phone)return;const list=LINES[p];if(!list)return;
    const k=(used[p]||0);used[p]=k+1;setTimeout(()=>{if(pageNow()===p)speak(list[k%list.length])},900)},400);
- setInterval(()=>{if(pending&&seen){const t=pending;pending='';setTimeout(()=>speak(t),700)}},300);
+ setInterval(()=>{if(phone){pending='';return}if(pending&&seen){const t=pending;pending='';setTimeout(()=>speak(t),700)}},300);
  let wasBtn=false;setInterval(()=>{if(hoverBtn&&!wasBtn&&performance.now()>quietUntil&&Math.random()<.35)speak(BTN[Math.floor(Math.random()*BTN.length)]);wasBtn=hoverBtn},300);
  if(dock){x=innerWidth-72;y=innerHeight-170;el.querySelector('svg').addEventListener('click',e=>{e.stopPropagation();el.classList.remove('sleep');lastMove=performance.now();const l=LINES[pageNow()]||['Hi! Have a look around.'];speak(l[Math.floor(Math.random()*l.length)])})}
  setOn(on);requestAnimationFrame(loop);
